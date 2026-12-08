@@ -4,19 +4,26 @@ import { type Job, fetchArbeitnow, fetchRemotive } from './job_sources';
 import { matchJobs } from './matcher';
 
 /**
- * Scheduled job (Cron Trigger, every 6 hours):
- *   1. syncJobs: pull both APIs once for all users (respects Remotive's rate limit)
- *   2. sendAlerts: one summary push per Pro user whose skills match new jobs
- *   3. prune: forget jobs older than the retention window
+ * Scheduled jobs (two Cron Triggers):
+ *   FAST (every 15 min): Arbeitnow page 1 → alerts
+ *   FULL (every 6 h):    Arbeitnow + Remotive → alerts → prune
+ * Remotive delays listings 24h and asks for ~4 calls/day, so polling it faster gains nothing.
+ * Alerts are a digest: at most one push per user per ALERT_COOLDOWN, so 15-min polling never spams.
  */
 
+export const FULL_SYNC_CRON = '0 */6 * * *';
+
 const RETENTION_DAYS = 45;
+const ALERT_COOLDOWN_SECONDS = 3 * 60 * 60; // max one digest per user every 3 hours
 // Workers Free plan allows 50 outbound requests per invocation. 3 go to job APIs,
 // 1 to Google OAuth, so we cap pushes per run. Users not reached wait for the next run.
 const MAX_PUSHES_PER_RUN = 40;
 
-export async function syncJobs(env: Env): Promise<number> {
-  const results = await Promise.allSettled([fetchArbeitnow(), fetchRemotive()]);
+export type SyncMode = 'fast' | 'full';
+
+export async function syncJobs(env: Env, mode: SyncMode): Promise<number> {
+  const sources = mode === 'full' ? [fetchArbeitnow(), fetchRemotive()] : [fetchArbeitnow(1)];
+  const results = await Promise.allSettled(sources);
   const jobs: Job[] = [];
   for (const result of results) {
     if (result.status === 'fulfilled') jobs.push(...result.value);
@@ -72,9 +79,10 @@ export async function sendAlerts(env: Env): Promise<number> {
   const { results: installs } = await env.DB.prepare(
     `SELECT id, fcm_token, skills, remote_only, last_notified_at FROM installs
      WHERE is_pro = 1 AND notify = 1 AND fcm_token IS NOT NULL AND skills != '[]'
+       AND last_notified_at <= ?
      ORDER BY last_notified_at ASC LIMIT ?`,
   )
-    .bind(MAX_PUSHES_PER_RUN)
+    .bind(nowSeconds() - ALERT_COOLDOWN_SECONDS, MAX_PUSHES_PER_RUN)
     .all<AlertInstall>();
   if (installs.length === 0) return 0;
   if (!env.FIREBASE_SERVICE_ACCOUNT) {
@@ -125,9 +133,10 @@ export async function pruneJobs(env: Env): Promise<void> {
   await env.DB.prepare('DELETE FROM jobs WHERE published_at < ?').bind(cutoff).run();
 }
 
-export async function runScheduled(env: Env): Promise<void> {
-  const synced = await syncJobs(env);
+export async function runScheduled(env: Env, cron: string): Promise<void> {
+  const mode: SyncMode = cron === FULL_SYNC_CRON ? 'full' : 'fast';
+  const synced = await syncJobs(env, mode);
   const pushed = await sendAlerts(env);
-  await pruneJobs(env);
-  console.log(JSON.stringify({ event: 'cron_done', synced, pushed }));
+  if (mode === 'full') await pruneJobs(env);
+  console.log(JSON.stringify({ event: 'cron_done', mode, synced, pushed }));
 }

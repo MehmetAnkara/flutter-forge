@@ -1,6 +1,6 @@
 # jobs_api — Remote Tech Jobs backend
 
-A deliberately tiny serverless backend for the **Remote Tech Jobs** Flutter app.
+Live at **https://jobs-api.naromex.dev**. A deliberately tiny serverless backend for the **Remote Tech Jobs** Flutter app.
 It powers the one-time **Pro** unlock: CV-based job filter and push alerts for new matching jobs.
 The free job feed does not need it: the app calls the public APIs directly.
 
@@ -8,7 +8,7 @@ The free job feed does not need it: the app calls the public APIs directly.
 | --- | --- | --- |
 | Runtime | Cloudflare Workers + [Hono](https://hono.dev) | No server to manage, free tier is enough |
 | Database | Cloudflare D1 (SQLite) | 3 tables, SQL migrations |
-| Scheduler | Cron Trigger, every 6 hours | One fetch for all users respects Remotive's rate limit |
+| Scheduler | Cron Triggers: every 15 min (Arbeitnow) + every 6 h (full, incl. Remotive) | One fetch for all users; Remotive's ~4 calls/day limit respected |
 | Push | FCM HTTP v1 | Free, one API for Android and iOS (APNs via Firebase) |
 | Payments | Play Developer API + App Store Server API | Server-side receipt validation, no middleman (no RevenueCat) |
 | Identity | Anonymous install + bearer token | No login, no email; restore comes from the store |
@@ -23,7 +23,7 @@ flowchart LR
   W -- verify --> Apple[App Store Server API]
   App -- "POST /v1/cv · PUT /v1/skills" --> W
   W <--> D1[(D1: installs, jobs, purchases)]
-  Cron[Cron every 6h] --> W
+  Cron[Cron 15 min / 6 h] --> W
   W -- fetch --> Arbeitnow & Remotive
   W -- "1 summary push per user" --> FCM --> App
 ```
@@ -113,6 +113,7 @@ Where the keys come from:
 
 ## Limits and trade-offs
 
+- Push digests: at most one per user every 3 hours, even though jobs sync every 15 minutes.
 - Workers Free plan: 50 outbound requests per cron run, so at most 40 pushes per run.
   Users are served oldest-notified first; the paid plan removes this limit.
 - Matching is keyword based (title + tags). Simple, explainable, no AI cost.

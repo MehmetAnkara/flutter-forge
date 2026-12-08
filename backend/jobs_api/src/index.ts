@@ -25,8 +25,9 @@ app.onError((err, c) => {
 export default {
   fetch: app.fetch,
   // Cron Trigger entry point. waitUntil keeps the Worker alive until the job finishes.
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runScheduled(env));
+  // controller.cron tells which trigger fired (fast 15-min or full 6-hour sync).
+  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runScheduled(env, controller.cron));
   },
 } satisfies ExportedHandler<Env>;
 
