@@ -1,0 +1,96 @@
+/**
+ * Data sources (adapters). Each public API has its own shape; we map both to one
+ * `Job` model so the rest of the code never cares where a job came from.
+ */
+
+export interface Job {
+  id: string; // '<source>:<source id>'
+  source: 'arbeitnow' | 'remotive';
+  title: string;
+  company: string;
+  location: string;
+  remote: boolean;
+  tags: string[]; // lowercase
+  url: string;
+  publishedAt: number; // unix seconds
+}
+
+interface ArbeitnowJob {
+  slug: string;
+  company_name: string;
+  title: string;
+  remote: boolean;
+  url: string;
+  tags: string[];
+  job_types: string[];
+  location: string;
+  created_at: number;
+}
+
+interface RemotiveJob {
+  id: number;
+  url: string;
+  title: string;
+  company_name: string;
+  category: string;
+  tags: string[];
+  candidate_required_location: string;
+  publication_date: string;
+}
+
+const lower = (values: string[] | undefined): string[] =>
+  (values ?? []).map((v) => v.trim().toLowerCase()).filter(Boolean);
+
+export function mapArbeitnow(job: ArbeitnowJob): Job {
+  return {
+    id: `arbeitnow:${job.slug}`,
+    source: 'arbeitnow',
+    title: job.title,
+    company: job.company_name,
+    location: job.location || (job.remote ? 'Remote' : ''),
+    remote: Boolean(job.remote),
+    tags: lower([...(job.tags ?? []), ...(job.job_types ?? [])]),
+    url: job.url,
+    publishedAt: job.created_at,
+  };
+}
+
+export function mapRemotive(job: RemotiveJob): Job {
+  return {
+    id: `remotive:${job.id}`,
+    source: 'remotive',
+    title: job.title,
+    company: job.company_name,
+    location: job.candidate_required_location || 'Remote',
+    remote: true,
+    tags: lower([...(job.tags ?? []), job.category]),
+    url: job.url,
+    publishedAt: Math.floor(Date.parse(job.publication_date) / 1000) || 0,
+  };
+}
+
+const USER_AGENT = 'RemoteTechJobs/0.1 (+https://github.com/MehmetAnkara/flutter-forge)';
+
+/** Arbeitnow is paginated (100 per page). The first pages hold the newest jobs. */
+export async function fetchArbeitnow(pages = 2): Promise<Job[]> {
+  const jobs: Job[] = [];
+  for (let page = 1; page <= pages; page++) {
+    const res = await fetch(`https://www.arbeitnow.com/api/job-board-api?page=${page}`, {
+      headers: { 'user-agent': USER_AGENT },
+    });
+    if (!res.ok) throw new Error(`Arbeitnow ${res.status}`);
+    const body = (await res.json()) as { data: ArbeitnowJob[] };
+    jobs.push(...body.data.map(mapArbeitnow));
+  }
+  return jobs;
+}
+
+/** Remotive returns the full software-dev list in one call; it asks for few calls per day. */
+export async function fetchRemotive(): Promise<Job[]> {
+  const res = await fetch('https://remotive.com/api/remote-jobs?category=software-dev', {
+    headers: { 'user-agent': USER_AGENT },
+  });
+  if (!res.ok) throw new Error(`Remotive ${res.status}`);
+  const body = (await res.json()) as { jobs: RemotiveJob[] };
+  return body.jobs.map(mapRemotive);
+}

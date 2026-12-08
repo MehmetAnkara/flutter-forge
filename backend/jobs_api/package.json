@@ -1,0 +1,25 @@
+{
+  "name": "jobs-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remote Tech Jobs backend: Cloudflare Worker + D1. Anonymous installs, CV keyword matching, push alerts, lifetime IAP verification.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply jobs_db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply jobs_db --remote",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^5.0.0",
+    "unpdf": "^3.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

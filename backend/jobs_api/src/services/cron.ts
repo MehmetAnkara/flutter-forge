@@ -1,0 +1,133 @@
+import { type Env, nowSeconds } from '../env';
+import { sendPush } from './fcm';
+import { type Job, fetchArbeitnow, fetchRemotive } from './job_sources';
+import { matchJobs } from './matcher';
+
+/**
+ * Scheduled job (Cron Trigger, every 6 hours):
+ *   1. syncJobs: pull both APIs once for all users (respects Remotive's rate limit)
+ *   2. sendAlerts: one summary push per Pro user whose skills match new jobs
+ *   3. prune: forget jobs older than the retention window
+ */
+
+const RETENTION_DAYS = 45;
+// Workers Free plan allows 50 outbound requests per invocation. 3 go to job APIs,
+// 1 to Google OAuth, so we cap pushes per run. Users not reached wait for the next run.
+const MAX_PUSHES_PER_RUN = 40;
+
+export async function syncJobs(env: Env): Promise<number> {
+  const results = await Promise.allSettled([fetchArbeitnow(), fetchRemotive()]);
+  const jobs: Job[] = [];
+  for (const result of results) {
+    if (result.status === 'fulfilled') jobs.push(...result.value);
+    else console.error('Job source failed', result.reason); // one source down must not block the other
+  }
+
+  const now = nowSeconds();
+  // INSERT OR IGNORE keeps the original fetched_at, so a job is "new" only once.
+  const insert = env.DB.prepare(
+    `INSERT OR IGNORE INTO jobs (id, source, title, company, location, remote, tags, url, published_at, fetched_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const statements = jobs.map((job) =>
+    insert.bind(job.id, job.source, job.title, job.company, job.location, job.remote ? 1 : 0,
+      JSON.stringify(job.tags), job.url, job.publishedAt, now),
+  );
+  // D1 batch = one round trip, runs as a transaction.
+  if (statements.length > 0) await env.DB.batch(statements);
+  return statements.length;
+}
+
+interface AlertInstall {
+  id: string;
+  fcm_token: string;
+  skills: string;
+  remote_only: number;
+  last_notified_at: number;
+}
+
+interface NewJobRow {
+  id: string;
+  title: string;
+  company: string;
+  remote: number;
+  tags: string;
+  published_at: number;
+  fetched_at: number;
+}
+
+/** Builds the single summary notification for one user. Pure function, easy to test. */
+export function buildAlert(matches: Array<{ id: string; title: string; company: string }>) {
+  const top = matches[0];
+  if (!top) return null;
+  const count = matches.length;
+  return {
+    title: count === 1 ? '1 new job matches your CV' : `${count} new jobs match your CV`,
+    body: `${top.title} at ${top.company}`,
+    data: { type: 'job_alert', jobId: top.id, count: String(count) },
+  };
+}
+
+export async function sendAlerts(env: Env): Promise<number> {
+  const { results: installs } = await env.DB.prepare(
+    `SELECT id, fcm_token, skills, remote_only, last_notified_at FROM installs
+     WHERE is_pro = 1 AND notify = 1 AND fcm_token IS NOT NULL AND skills != '[]'
+     ORDER BY last_notified_at ASC LIMIT ?`,
+  )
+    .bind(MAX_PUSHES_PER_RUN)
+    .all<AlertInstall>();
+  if (installs.length === 0) return 0;
+  if (!env.FIREBASE_SERVICE_ACCOUNT) {
+    console.error('FIREBASE_SERVICE_ACCOUNT is not set; skipping alerts');
+    return 0;
+  }
+
+  // Load new jobs once, match per user in memory.
+  const oldestCursor = Math.min(...installs.map((i) => i.last_notified_at));
+  const { results: rows } = await env.DB.prepare(
+    'SELECT id, title, company, remote, tags, published_at, fetched_at FROM jobs WHERE fetched_at > ?',
+  )
+    .bind(oldestCursor)
+    .all<NewJobRow>();
+  const newJobs = rows.map((r) => ({ ...r, remote: r.remote === 1, tags: JSON.parse(r.tags) as string[], publishedAt: r.published_at }));
+
+  const now = nowSeconds();
+  let sent = 0;
+  for (const install of installs) {
+    const fresh = newJobs.filter((job) => job.fetched_at > install.last_notified_at);
+    const matches = matchJobs(fresh, {
+      keywords: JSON.parse(install.skills) as string[],
+      remoteOnly: install.remote_only === 1,
+    });
+    const alert = buildAlert(matches);
+
+    if (alert) {
+      const result = await sendPush(env, { token: install.fcm_token, ...alert }).catch((err: unknown) => {
+        console.error('Push failed', install.id, err);
+        return 'failed' as const;
+      });
+      // A transient failure keeps the cursor, so the user gets these jobs next run.
+      if (result === 'failed') continue;
+      if (result === 'sent') sent++;
+      if (result === 'invalid_token') {
+        await env.DB.prepare('UPDATE installs SET fcm_token = NULL WHERE id = ?').bind(install.id).run();
+        continue;
+      }
+    }
+    // Move the cursor even without a match, so old jobs are never re-sent.
+    await env.DB.prepare('UPDATE installs SET last_notified_at = ? WHERE id = ?').bind(now, install.id).run();
+  }
+  return sent;
+}
+
+export async function pruneJobs(env: Env): Promise<void> {
+  const cutoff = nowSeconds() - RETENTION_DAYS * 86_400;
+  await env.DB.prepare('DELETE FROM jobs WHERE published_at < ?').bind(cutoff).run();
+}
+
+export async function runScheduled(env: Env): Promise<void> {
+  const synced = await syncJobs(env);
+  const pushed = await sendAlerts(env);
+  await pruneJobs(env);
+  console.log(JSON.stringify({ event: 'cron_done', synced, pushed }));
+}
