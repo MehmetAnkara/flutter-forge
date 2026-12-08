@@ -1,18 +1,18 @@
-name: flutter_forge_workspace  
-publish_to: none              
+name: flutter_forge_workspace
+publish_to: none
 
 environment:
-  sdk: ^3.14.0                  
+  sdk: ^3.14.0
 
-workspace:                  
+workspace:
   - apps/remote_tech_jobs
   - packages/core_foundation
   - packages/core_ui
 
 dev_dependencies:
-  melos: ^7.0.0            
+  melos: ^7.0.0
 
 melos:
   scripts:
-    analyze: dart analyze .   
+    analyze: dart analyze .
     test: melos exec --dir-exists=test -- flutter test
