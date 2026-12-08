@@ -1,7 +1,7 @@
 {
   // Cloudflare Worker config. Secrets are NOT here: set them with `wrangler secret put`.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "jobs-api",
+  "name": "remote-tech-jobs",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
@@ -13,9 +13,9 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "jobs_db",
-      // Replace after `wrangler d1 create jobs_db`. The id is not a secret.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "remote-tech-jobs-db",
+      // Created 2026-12-08 in WEUR. The id is not a secret.
+      "database_id": "48b03511-7db5-4d3f-b009-3a5844f7202f",
       "migrations_dir": "migrations"
     }
   ],
@@ -25,6 +25,6 @@
     "ANDROID_PACKAGE_NAME": "dev.naromex.remotetechjobs",
     "IOS_BUNDLE_ID": "dev.naromex.remotetechjobs",
     "PRO_PRODUCT_ID": "pro_lifetime",
-    "FIREBASE_PROJECT_ID": "remote-tech-jobs"
+    "FIREBASE_PROJECT_ID": "remote-tech-jobs-prod"
   }
 }

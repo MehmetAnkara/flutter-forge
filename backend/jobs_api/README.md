@@ -93,8 +93,10 @@ npm test && npm run typecheck
 ## Deploy (one time)
 
 ```bash
+# Already done: D1 `remote-tech-jobs-db` created and migrated (id in wrangler.jsonc).
+# Deploys run from GitHub Actions on every push to main that touches backend/jobs_api
+# (.github/workflows/backend-deploy.yaml). Manual deploy, if ever needed:
 npx wrangler login
-npx wrangler d1 create jobs_db          # paste database_id into wrangler.jsonc
 npm run db:migrate:remote
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT   # JSON key, one line
 npx wrangler secret put PLAY_SERVICE_ACCOUNT
