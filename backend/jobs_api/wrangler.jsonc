@@ -6,9 +6,13 @@
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
 
-  // Cron Trigger: fetch new jobs and send push alerts every 6 hours.
-  // Remotive asks clients not to poll more than a few times a day.
-  "triggers": { "crons": ["0 */6 * * *"] },
+  // Cron Triggers (UTC):
+  //   every 15 min → Arbeitnow page 1 + push digests (fast path)
+  //   every 6 h    → full sync incl. Remotive (asks for ~4 calls/day) + prune
+  "triggers": { "crons": ["*/15 * * * *", "0 */6 * * *"] },
+
+  // Public API host on the naromex.dev zone (Workers Custom Domain: DNS + TLS are automatic).
+  "routes": [{ "pattern": "jobs-api.naromex.dev", "custom_domain": true }],
 
   "d1_databases": [
     {
