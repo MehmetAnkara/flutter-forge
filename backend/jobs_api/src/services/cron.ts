@@ -2,6 +2,7 @@ import { type Env, nowSeconds } from '../env';
 import { sendPush } from './fcm';
 import { type Job, fetchArbeitnow, fetchRemotive } from './job_sources';
 import { matchJobs } from './matcher';
+import { toPublicId } from '../lib/job_dto';
 
 /**
  * Scheduled jobs (two Cron Triggers):
@@ -79,7 +80,7 @@ export function buildAlert(matches: Array<{ id: string; title: string; company: 
   return {
     title: count === 1 ? '1 new job matches your CV' : `${count} new jobs match your CV`,
     body: `${top.title} at ${top.company}`,
-    data: { type: 'job_alert', jobId: top.id, count: String(count) },
+    data: { type: 'job_alert', jobId: toPublicId(top.id), count: String(count) },
   };
 }
 

@@ -55,3 +55,19 @@ describe('buildAlert', () => {
     expect(alert?.body).toBe('Flutter Dev at Acme');
   });
 });
+
+describe('arbeitnow normalisation', async () => {
+  const { normalizeHtml, arbeitnowCountry } = await import('../src/services/job_sources');
+
+  it('unescapes HTML-escaped descriptions only', () => {
+    expect(normalizeHtml('&lt;p&gt;Hi &amp; bye&lt;/p&gt;')).toBe('<p>Hi & bye</p>');
+    expect(normalizeHtml('<p>a &lt; b</p>')).toBe('<p>a &lt; b</p>');
+  });
+
+  it('falls back to DE / GB for Arbeitnow locations', () => {
+    expect(arbeitnowCountry({ location: 'Regensburg', url: 'https://www.arbeitnow.com/x', remote: false })).toBe('DE');
+    expect(arbeitnowCountry({ location: '', url: 'https://www.arbeitnow.co.uk/x', remote: false })).toBe('GB');
+    expect(arbeitnowCountry({ location: '', url: 'https://www.arbeitnow.com/x', remote: true })).toBeNull();
+    expect(arbeitnowCountry({ location: 'Vienna', url: 'https://www.arbeitnow.com/x', remote: false })).toBe('AT');
+  });
+});
