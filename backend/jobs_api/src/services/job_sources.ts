@@ -50,6 +50,29 @@ interface RemotiveJob {
   salary?: string;
 }
 
+/** Some Arbeitnow postings arrive HTML-escaped ("&lt;p&gt;"). Unescape them once. */
+export function normalizeHtml(html: string): string {
+  if (!html.includes('&lt;') || /<[a-z]/i.test(html)) return html;
+  return html
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * Arbeitnow is a German job board: when the city is not in our keyword list, a
+ * non-remote arbeitnow.com posting is in Germany and an arbeitnow.co.uk one in the UK.
+ */
+export function arbeitnowCountry(job: { location: string; url: string; remote: boolean }): string | null {
+  const detected = detectCountry(job.location ?? '');
+  if (detected) return detected;
+  if (job.url.includes('arbeitnow.co.uk')) return 'GB';
+  if (!job.remote && job.location) return 'DE';
+  return null;
+}
+
 const lower = (values: string[] | undefined): string[] =>
   (values ?? []).map((v) => v.trim().toLowerCase()).filter(Boolean);
 
@@ -64,11 +87,11 @@ export function mapArbeitnow(job: ArbeitnowJob): Job {
     tags: lower([...(job.tags ?? []), ...(job.job_types ?? [])]),
     url: job.url,
     publishedAt: job.created_at,
-    description: job.description ?? '',
+    description: normalizeHtml(job.description ?? ''),
     companyLogo: null,
     jobTypes: lower(job.job_types),
     salary: null,
-    country: detectCountry(job.location ?? ''),
+    country: arbeitnowCountry(job),
   };
 }
 
@@ -83,7 +106,7 @@ export function mapRemotive(job: RemotiveJob): Job {
     tags: lower([...(job.tags ?? []), job.category]),
     url: job.url,
     publishedAt: Math.floor(Date.parse(job.publication_date) / 1000) || 0,
-    description: job.description ?? '',
+    description: normalizeHtml(job.description ?? ''),
     companyLogo: job.company_logo || null,
     jobTypes: job.job_type ? [job.job_type.replace(/_/g, ' ').toLowerCase()] : [],
     salary: job.salary?.trim() || null,
