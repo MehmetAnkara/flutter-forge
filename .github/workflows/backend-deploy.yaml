@@ -1,0 +1,55 @@
+# CI/CD for backend/jobs_api: typecheck + test on every PR, deploy to Cloudflare on main.
+name: backend-deploy
+
+on:
+  pull_request:
+    paths: ['backend/jobs_api/**', '.github/workflows/backend-deploy.yaml']
+  push:
+    branches: [main]
+    paths: ['backend/jobs_api/**', '.github/workflows/backend-deploy.yaml']
+  workflow_dispatch:
+
+concurrency:
+  group: backend-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: backend/jobs_api
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/jobs_api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/jobs_api/package-lock.json
+      - run: npm ci
+      - name: Apply D1 migrations, then deploy the Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend/jobs_api
+          command: |
+            d1 migrations apply remote-tech-jobs-db --remote
+            deploy
