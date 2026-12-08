@@ -10,7 +10,8 @@ export interface PushMessage {
   data?: Record<string, string>;
 }
 
-export type PushResult = 'sent' | 'invalid_token' | 'failed';
+/** Other failures (auth, quota, API disabled) throw, so the caller logs the reason. */
+export type PushResult = 'sent' | 'invalid_token';
 
 export async function sendPush(env: Env, message: PushMessage): Promise<PushResult> {
   const accessToken = await getGoogleAccessToken(
@@ -34,6 +35,5 @@ export async function sendPush(env: Env, message: PushMessage): Promise<PushResu
   if (res.ok) return 'sent';
   // 404 UNREGISTERED / 400 INVALID_ARGUMENT: the app was uninstalled or the token rotated.
   if (res.status === 404 || res.status === 400) return 'invalid_token';
-  console.error('FCM send failed', res.status, await res.text());
-  return 'failed';
+  throw new Error(`FCM ${res.status}: ${(await res.text()).replace(/\s+/g, ' ').slice(0, 250)}`);
 }
