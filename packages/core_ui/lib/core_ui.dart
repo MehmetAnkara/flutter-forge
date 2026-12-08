@@ -1,8 +1,4 @@
-/// Support for doing something awesome.
-///
-/// More dartdocs go here.
+/// Design system for Remote Tech Jobs: tokens, theme and shared widgets.
 library;
 
-export 'src/core_ui_base.dart';
-
-// TODO: Export any libraries intended for clients of this package.
+export 'src/tokens/app_colors.dart';
