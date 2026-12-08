@@ -3,6 +3,8 @@
  * `Job` model so the rest of the code never cares where a job came from.
  */
 
+import { detectCountry } from '../lib/location';
+
 export interface Job {
   id: string; // '<source>:<source id>'
   source: 'arbeitnow' | 'remotive';
@@ -17,6 +19,7 @@ export interface Job {
   companyLogo: string | null;
   jobTypes: string[]; // e.g. ['full time']
   salary: string | null; // free text, only Remotive has it
+  country: string | null; // ISO alpha-2, best effort
 }
 
 interface ArbeitnowJob {
@@ -65,6 +68,7 @@ export function mapArbeitnow(job: ArbeitnowJob): Job {
     companyLogo: null,
     jobTypes: lower(job.job_types),
     salary: null,
+    country: detectCountry(job.location ?? ''),
   };
 }
 
@@ -83,6 +87,7 @@ export function mapRemotive(job: RemotiveJob): Job {
     companyLogo: job.company_logo || null,
     jobTypes: job.job_type ? [job.job_type.replace(/_/g, ' ').toLowerCase()] : [],
     salary: job.salary?.trim() || null,
+    country: detectCountry(job.candidate_required_location ?? ''),
   };
 }
 
