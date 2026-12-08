@@ -52,22 +52,7 @@ src/
 
 ## API
 
-All `/v1/me*`, `/v1/purchases/*` and Pro routes need `Authorization: Bearer <token>`.
-
-| Method | Path | Who | Body → Response |
-| --- | --- | --- | --- |
-| GET | `/health` | anyone | `{status:"ok"}` |
-| POST | `/v1/installs` | anyone | `{platform:"android"\|"ios"}` → `201 {installId, token}` (token shown once) |
-| GET | `/v1/me` | install | → `{installId, isPro, skills, remoteOnly, notify, hasPushToken}` |
-| PUT | `/v1/me/push-token` | install | `{fcmToken}` → `204` |
-| PUT | `/v1/me/preferences` | install | `{remoteOnly?, notify?}` → `{remoteOnly, notify}` |
-| DELETE | `/v1/me` | install | → `204` (deletes all data of this install) |
-| POST | `/v1/purchases/verify` | install | Android `{productId, purchaseToken}` / iOS `{productId, transactionId}` → `{isPro:true}` |
-| POST | `/v1/cv` | Pro | raw body, `Content-Type: application/pdf` or `text/plain`, ≤ 2 MB → `{skills}` |
-| PUT | `/v1/skills` | Pro | `{skills: string[]}` → `{skills}` |
-| GET | `/v1/jobs/matches` | Pro | → `{jobs: [...with score]}` (last 30 days, top 50) |
-
-Errors are JSON `{error: "<code>"}`. `402 pro_required` means "show the Pro screen".
+Full contract with examples and Dart models: **[API.md](API.md)**.
 
 ### App flow (mobile side)
 
