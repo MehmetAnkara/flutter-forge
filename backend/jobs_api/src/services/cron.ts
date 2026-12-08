@@ -31,14 +31,22 @@ export async function syncJobs(env: Env, mode: SyncMode): Promise<number> {
   }
 
   const now = nowSeconds();
-  // INSERT OR IGNORE keeps the original fetched_at, so a job is "new" only once.
-  const insert = env.DB.prepare(
-    `INSERT OR IGNORE INTO jobs (id, source, title, company, location, remote, tags, url, published_at, fetched_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  // Upsert: new jobs get fetched_at = now ("new" for alerts); existing jobs refresh their
+  // content but keep their original fetched_at, so a job is "new" only once.
+  const upsert = env.DB.prepare(
+    `INSERT INTO jobs (id, source, title, company, location, remote, tags, url, published_at, fetched_at,
+                       description, company_logo, job_types, salary)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       title = excluded.title, company = excluded.company, location = excluded.location,
+       remote = excluded.remote, tags = excluded.tags, url = excluded.url,
+       description = excluded.description, company_logo = excluded.company_logo,
+       job_types = excluded.job_types, salary = excluded.salary`,
   );
   const statements = jobs.map((job) =>
-    insert.bind(job.id, job.source, job.title, job.company, job.location, job.remote ? 1 : 0,
-      JSON.stringify(job.tags), job.url, job.publishedAt, now),
+    upsert.bind(job.id, job.source, job.title, job.company, job.location, job.remote ? 1 : 0,
+      JSON.stringify(job.tags), job.url, job.publishedAt, now,
+      job.description, job.companyLogo, JSON.stringify(job.jobTypes), job.salary),
   );
   // D1 batch = one round trip, runs as a transaction.
   if (statements.length > 0) await env.DB.batch(statements);

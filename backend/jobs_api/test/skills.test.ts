@@ -21,7 +21,7 @@ describe('job source mappers', () => {
     const mapped = mapArbeitnow({
       slug: 'flutter-dev-berlin-123', company_name: 'Acme', title: 'Flutter Dev', remote: false,
       url: 'https://www.arbeitnow.com/jobs/x', tags: ['Mobile'], job_types: ['Full Time'],
-      location: 'Berlin', created_at: 1765000000,
+      location: 'Berlin', created_at: 1765000000, description: '<p>Hi</p>',
     });
     expect(mapped).toMatchObject({ id: 'arbeitnow:flutter-dev-berlin-123', remote: false, tags: ['mobile', 'full time'] });
   });
@@ -30,11 +30,14 @@ describe('job source mappers', () => {
     const mapped = mapRemotive({
       id: 42, url: 'https://remotive.com/x', title: 'Dart Engineer', company_name: 'Beta',
       category: 'Software Development', tags: ['Flutter'], candidate_required_location: 'Europe',
-      publication_date: '2026-12-01T10:00:00',
+      publication_date: '2026-12-01T10:00:00', description: '<p>Hi</p>',
+      company_logo: 'https://remotive.com/logo.png', job_type: 'full_time', salary: ' $80k ',
     });
     expect(mapped.id).toBe('remotive:42');
     expect(mapped.remote).toBe(true);
     expect(mapped.publishedAt).toBeGreaterThan(0);
+    expect(mapped.jobTypes).toEqual(['full time']);
+    expect(mapped.salary).toBe('$80k');
   });
 });
 
