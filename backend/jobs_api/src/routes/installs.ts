@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { type AppEnv, nowSeconds } from '../env';
 import { requireInstall } from '../lib/auth';
+import { apiError } from '../lib/errors';
 import { randomToken, sha256Hex } from '../lib/crypto';
 
 /** Anonymous identity: register an install, read/update its settings, delete its data. */
@@ -10,7 +11,7 @@ export const installRoutes = new Hono<AppEnv>();
 installRoutes.post('/installs', async (c) => {
   const body = await c.req.json<{ platform?: string }>().catch(() => ({ platform: undefined }));
   if (body.platform !== 'android' && body.platform !== 'ios') {
-    return c.json({ error: 'invalid_platform' }, 400);
+    return apiError(c, 400, 'BAD_REQUEST', 'platform must be "android" or "ios"');
   }
   const id = crypto.randomUUID();
   const token = randomToken();
@@ -42,7 +43,7 @@ installRoutes.get('/me', (c) => {
 installRoutes.put('/me/push-token', async (c) => {
   const { fcmToken } = await c.req.json<{ fcmToken?: unknown }>();
   if (typeof fcmToken !== 'string' || fcmToken.length < 10 || fcmToken.length > 4096) {
-    return c.json({ error: 'invalid_fcm_token' }, 400);
+    return apiError(c, 400, 'BAD_REQUEST', 'fcmToken is missing or invalid');
   }
   await c.env.DB.prepare('UPDATE installs SET fcm_token = ?, updated_at = ? WHERE id = ?')
     .bind(fcmToken, nowSeconds(), c.get('install').id)

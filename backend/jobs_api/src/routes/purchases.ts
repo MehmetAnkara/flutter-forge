@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { type AppEnv, nowSeconds } from '../env';
 import { requireInstall } from '../lib/auth';
+import { apiError } from '../lib/errors';
 import { verifyAppStorePurchase } from '../services/app_store';
 import { type VerifiedPurchase, verifyPlayPurchase } from '../services/play_billing';
 
@@ -20,7 +21,7 @@ interface VerifyBody {
 purchaseRoutes.post('/purchases/verify', requireInstall, async (c) => {
   const body = await c.req.json<VerifyBody>();
   const install = c.get('install');
-  if (body.productId !== c.env.PRO_PRODUCT_ID) return c.json({ error: 'unknown_product' }, 400);
+  if (body.productId !== c.env.PRO_PRODUCT_ID) return apiError(c, 400, 'BAD_REQUEST', 'Unknown productId');
 
   let result: VerifiedPurchase;
   if (install.platform === 'android' && typeof body.purchaseToken === 'string') {
@@ -28,9 +29,9 @@ purchaseRoutes.post('/purchases/verify', requireInstall, async (c) => {
   } else if (install.platform === 'ios' && typeof body.transactionId === 'string') {
     result = await verifyAppStorePurchase(c.env, c.env.PRO_PRODUCT_ID, body.transactionId);
   } else {
-    return c.json({ error: 'missing_receipt' }, 400);
+    return apiError(c, 400, 'BAD_REQUEST', 'purchaseToken (Android) or transactionId (iOS) is required');
   }
-  if (!result.ok) return c.json({ error: result.reason }, 422);
+  if (!result.ok) return apiError(c, 422, 'PURCHASE_INVALID', result.reason);
 
   // One purchase = one active install. A restore moves Pro to the new install,
   // so a single purchase cannot be shared across many devices.
