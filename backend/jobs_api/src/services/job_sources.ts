@@ -13,6 +13,10 @@ export interface Job {
   tags: string[]; // lowercase
   url: string;
   publishedAt: number; // unix seconds
+  description: string; // HTML from the source
+  companyLogo: string | null;
+  jobTypes: string[]; // e.g. ['full time']
+  salary: string | null; // free text, only Remotive has it
 }
 
 interface ArbeitnowJob {
@@ -25,6 +29,7 @@ interface ArbeitnowJob {
   job_types: string[];
   location: string;
   created_at: number;
+  description: string;
 }
 
 interface RemotiveJob {
@@ -36,6 +41,10 @@ interface RemotiveJob {
   tags: string[];
   candidate_required_location: string;
   publication_date: string;
+  description: string;
+  company_logo?: string;
+  job_type?: string;
+  salary?: string;
 }
 
 const lower = (values: string[] | undefined): string[] =>
@@ -52,6 +61,10 @@ export function mapArbeitnow(job: ArbeitnowJob): Job {
     tags: lower([...(job.tags ?? []), ...(job.job_types ?? [])]),
     url: job.url,
     publishedAt: job.created_at,
+    description: job.description ?? '',
+    companyLogo: null,
+    jobTypes: lower(job.job_types),
+    salary: null,
   };
 }
 
@@ -66,6 +79,10 @@ export function mapRemotive(job: RemotiveJob): Job {
     tags: lower([...(job.tags ?? []), job.category]),
     url: job.url,
     publishedAt: Math.floor(Date.parse(job.publication_date) / 1000) || 0,
+    description: job.description ?? '',
+    companyLogo: job.company_logo || null,
+    jobTypes: job.job_type ? [job.job_type.replace(/_/g, ' ').toLowerCase()] : [],
+    salary: job.salary?.trim() || null,
   };
 }
 
