@@ -1,0 +1,29 @@
+# Secrets — never commit
+.env
+.env.*
+.dev.vars
+*.p8
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+coverage/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
