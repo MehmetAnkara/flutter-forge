@@ -29,6 +29,6 @@
     "ANDROID_PACKAGE_NAME": "dev.naromex.remotetechjobs",
     "IOS_BUNDLE_ID": "dev.naromex.remotetechjobs",
     "PRO_PRODUCT_ID": "pro_lifetime",
-    "FIREBASE_PROJECT_ID": "remote-tech-jobs-prod"
+    "FIREBASE_PROJECT_ID": "remote-tech-jobs-dc297"
   }
 }
