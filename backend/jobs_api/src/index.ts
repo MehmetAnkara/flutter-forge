@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { AppEnv, Env } from './env';
 import { installRoutes } from './routes/installs';
+import { jobRoutes } from './routes/jobs';
 import { proRoutes } from './routes/pro';
 import { purchaseRoutes } from './routes/purchases';
 import { runScheduled } from './services/cron';
@@ -15,6 +16,8 @@ app.get('/health', (c) => c.json({ status: 'ok' }));
 app.route('/v1', installRoutes);
 app.route('/v1', purchaseRoutes);
 app.route('/v1', proRoutes);
+// Registered last so /v1/jobs/matches (Pro) wins over /v1/jobs/:id.
+app.route('/v1', jobRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((err, c) => {

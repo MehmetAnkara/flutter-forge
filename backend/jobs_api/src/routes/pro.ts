@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { type AppEnv, nowSeconds } from '../env';
 import { requireInstall, requirePro } from '../lib/auth';
+import { JOB_LIST_COLUMNS, type JobRow, toJobDto } from '../lib/job_dto';
 import { matchJobs, normalizeKeywords } from '../services/matcher';
 import { MAX_CV_BYTES, extractSkills, extractSkillsFromPdf } from '../services/skills';
 
@@ -52,43 +53,20 @@ proRoutes.put('/skills', ...guard, async (c) => {
 const MATCH_WINDOW_DAYS = 30;
 const MATCH_LIMIT = 50;
 
-interface JobRow {
-  id: string;
-  source: string;
-  title: string;
-  company: string;
-  location: string;
-  remote: number;
-  tags: string;
-  url: string;
-  published_at: number;
-}
-
 proRoutes.get('/jobs/matches', ...guard, async (c) => {
   const install = c.get('install');
   const since = nowSeconds() - MATCH_WINDOW_DAYS * 86_400;
   const { results } = await c.env.DB.prepare(
-    'SELECT id, source, title, company, location, remote, tags, url, published_at FROM jobs WHERE published_at >= ? ORDER BY published_at DESC LIMIT 2000',
+    `SELECT ${JOB_LIST_COLUMNS} FROM jobs WHERE published_at >= ? ORDER BY published_at DESC LIMIT 2000`,
   )
     .bind(since)
     .all<JobRow>();
 
-  const jobs = results.map((row) => ({
-    id: row.id,
-    source: row.source,
-    title: row.title,
-    company: row.company,
-    location: row.location,
-    remote: row.remote === 1,
-    tags: JSON.parse(row.tags) as string[],
-    url: row.url,
-    publishedAt: row.published_at,
-  }));
+  // matchJobs needs numeric publishedAt for sorting; the DTO is built after scoring.
+  const scored = matchJobs(
+    results.map((row) => ({ row, title: row.title, tags: JSON.parse(row.tags) as string[], remote: row.remote === 1, publishedAt: row.published_at })),
+    { keywords: JSON.parse(install.skills) as string[], remoteOnly: install.remote_only === 1 },
+  ).slice(0, MATCH_LIMIT);
 
-  const matches = matchJobs(jobs, {
-    keywords: JSON.parse(install.skills) as string[],
-    remoteOnly: install.remote_only === 1,
-  }).slice(0, MATCH_LIMIT);
-
-  return c.json({ jobs: matches });
+  return c.json({ data: scored.map(({ row, score }) => ({ ...toJobDto(row), score })) });
 });
