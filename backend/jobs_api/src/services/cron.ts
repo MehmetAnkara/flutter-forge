@@ -75,7 +75,16 @@ export function buildAlert(matches: Array<{ id: string; title: string; company: 
   };
 }
 
-export async function sendAlerts(env: Env): Promise<number> {
+export interface AlertStats {
+  sent: number;
+  failed: number;
+  lastError: string | null;
+}
+
+const errorLine = (err: unknown): string => String(err instanceof Error ? err.message : err).split('\n')[0]!.slice(0, 300);
+
+export async function sendAlerts(env: Env): Promise<AlertStats> {
+  const stats: AlertStats = { sent: 0, failed: 0, lastError: null };
   const { results: installs } = await env.DB.prepare(
     `SELECT id, fcm_token, skills, remote_only, last_notified_at FROM installs
      WHERE is_pro = 1 AND notify = 1 AND fcm_token IS NOT NULL AND skills != '[]'
@@ -84,10 +93,10 @@ export async function sendAlerts(env: Env): Promise<number> {
   )
     .bind(nowSeconds() - ALERT_COOLDOWN_SECONDS, MAX_PUSHES_PER_RUN)
     .all<AlertInstall>();
-  if (installs.length === 0) return 0;
+  if (installs.length === 0) return stats;
   if (!env.FIREBASE_SERVICE_ACCOUNT) {
     console.error('FIREBASE_SERVICE_ACCOUNT is not set; skipping alerts');
-    return 0;
+    return { ...stats, lastError: 'FIREBASE_SERVICE_ACCOUNT is not set' };
   }
 
   // Load new jobs once, match per user in memory.
@@ -100,7 +109,6 @@ export async function sendAlerts(env: Env): Promise<number> {
   const newJobs = rows.map((r) => ({ ...r, remote: r.remote === 1, tags: JSON.parse(r.tags) as string[], publishedAt: r.published_at }));
 
   const now = nowSeconds();
-  let sent = 0;
   for (const install of installs) {
     const fresh = newJobs.filter((job) => job.fetched_at > install.last_notified_at);
     const matches = matchJobs(fresh, {
@@ -112,11 +120,15 @@ export async function sendAlerts(env: Env): Promise<number> {
     if (alert) {
       const result = await sendPush(env, { token: install.fcm_token, ...alert }).catch((err: unknown) => {
         console.error('Push failed', install.id, err);
+        stats.lastError = errorLine(err);
         return 'failed' as const;
       });
       // A transient failure keeps the cursor, so the user gets these jobs next run.
-      if (result === 'failed') continue;
-      if (result === 'sent') sent++;
+      if (result === 'failed') {
+        stats.failed++;
+        continue;
+      }
+      if (result === 'sent') stats.sent++;
       if (result === 'invalid_token') {
         await env.DB.prepare('UPDATE installs SET fcm_token = NULL WHERE id = ?').bind(install.id).run();
         continue;
@@ -125,18 +137,24 @@ export async function sendAlerts(env: Env): Promise<number> {
     // Move the cursor even without a match, so old jobs are never re-sent.
     await env.DB.prepare('UPDATE installs SET last_notified_at = ? WHERE id = ?').bind(now, install.id).run();
   }
-  return sent;
+  return stats;
 }
 
 export async function pruneJobs(env: Env): Promise<void> {
   const cutoff = nowSeconds() - RETENTION_DAYS * 86_400;
   await env.DB.prepare('DELETE FROM jobs WHERE published_at < ?').bind(cutoff).run();
+  await env.DB.prepare('DELETE FROM cron_runs WHERE ran_at < ?').bind(nowSeconds() - 7 * 86_400).run();
 }
 
 export async function runScheduled(env: Env, cron: string): Promise<void> {
   const mode: SyncMode = cron === FULL_SYNC_CRON ? 'full' : 'fast';
   const synced = await syncJobs(env, mode);
-  const pushed = await sendAlerts(env);
+  const alerts = await sendAlerts(env);
   if (mode === 'full') await pruneJobs(env);
-  console.log(JSON.stringify({ event: 'cron_done', mode, synced, pushed }));
+  await env.DB.prepare(
+    'INSERT INTO cron_runs (ran_at, mode, synced, pushed, failed, last_error) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+    .bind(nowSeconds(), mode, synced, alerts.sent, alerts.failed, alerts.lastError)
+    .run();
+  console.log(JSON.stringify({ event: 'cron_done', mode, synced, ...alerts }));
 }
