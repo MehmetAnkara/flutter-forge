@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { type AppEnv, nowSeconds } from '../env';
 import { requireInstall, requirePro } from '../lib/auth';
+import { apiError } from '../lib/errors';
 import { JOB_LIST_COLUMNS, type JobRow, toJobDto } from '../lib/job_dto';
 import { matchJobs, normalizeKeywords } from '../services/matcher';
 import { MAX_CV_BYTES, extractSkills, extractSkillsFromPdf } from '../services/skills';
@@ -22,7 +23,7 @@ proRoutes.post('/cv', ...guard, async (c) => {
   const contentType = c.req.header('content-type') ?? '';
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CV_BYTES) {
-    return c.json({ error: 'invalid_size', maxBytes: MAX_CV_BYTES }, 413);
+    return apiError(c, 413, 'PAYLOAD_TOO_LARGE', `CV must be 1 byte to ${MAX_CV_BYTES} bytes`);
   }
 
   let skills: string[];
@@ -30,12 +31,12 @@ proRoutes.post('/cv', ...guard, async (c) => {
     try {
       skills = await extractSkillsFromPdf(bytes);
     } catch {
-      return c.json({ error: 'unreadable_pdf' }, 422);
+      return apiError(c, 422, 'UNREADABLE_PDF', 'Could not read text from the PDF');
     }
   } else if (contentType.startsWith('text/plain')) {
     skills = extractSkills(new TextDecoder().decode(bytes));
   } else {
-    return c.json({ error: 'unsupported_media_type' }, 415);
+    return apiError(c, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Use application/pdf or text/plain');
   }
 
   await saveSkills(c, c.get('install').id, skills);
@@ -68,5 +69,5 @@ proRoutes.get('/jobs/matches', ...guard, async (c) => {
     { keywords: JSON.parse(install.skills) as string[], remoteOnly: install.remote_only === 1 },
   ).slice(0, MATCH_LIMIT);
 
-  return c.json({ data: scored.map(({ row, score }) => ({ ...toJobDto(row), score })) });
+  return c.json({ items: scored.map(({ row, score }) => ({ ...toJobDto(row), score })) });
 });

@@ -1,6 +1,7 @@
 /** Bindings the Worker receives at runtime: D1 database, vars (wrangler.jsonc) and secrets. */
 export interface Env {
   DB: D1Database;
+  RATE_LIMITER?: RateLimit; // optional so unit tests and older configs still work
 
   // vars: public configuration
   ANDROID_PACKAGE_NAME: string;

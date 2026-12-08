@@ -24,6 +24,10 @@
     }
   ],
 
+  // Per-IP rate limit for the API: 120 requests / 60 s per Cloudflare location.
+  // namespace_id is an account-unique integer we chose; not a secret.
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "7301", "simple": { "limit": 120, "period": 60 } }],
+
   // Public, non-secret configuration.
   "vars": {
     "ANDROID_PACKAGE_NAME": "dev.naromex.remotetechjobs",
