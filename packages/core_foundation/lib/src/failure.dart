@@ -3,17 +3,6 @@ sealed class Failure {
   /// Creates a [Failure] with a descriptive [message].
   const Failure(this.message);
 
-  /// Maps a backend error [code] to a typed [Failure] instance.
-  factory Failure.fromCode(String code) {
-    return switch (code) {
-      'NOT_FOUND' => const NotFoundFailure(),
-      'BAD_REQUEST' => const ServerFailure('Invalid request.', 400),
-      'RATE_LIMITED' => const RateLimitedFailure(),
-      'INTERNAL' => const ServerFailure('Internal server error.', 500),
-      _ => UnknownFailure('Unknown error code: $code'),
-    };
-  }
-
   /// Human-readable or loggable description of the failure.
   final String message;
 }

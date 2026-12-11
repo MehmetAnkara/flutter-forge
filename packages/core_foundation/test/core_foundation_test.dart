@@ -38,22 +38,4 @@ void main() {
       expect(label(const UnknownFailure()), 'unknown');
     });
   });
-
-  test('fromCode maps backend error codes accurately', () {
-    expect(Failure.fromCode('NOT_FOUND'), isA<NotFoundFailure>());
-
-    final badRequest = Failure.fromCode('BAD_REQUEST');
-    expect(badRequest, isA<ServerFailure>());
-    expect((badRequest as ServerFailure).statusCode, 400);
-
-    expect(Failure.fromCode('RATE_LIMITED'), isA<RateLimitedFailure>());
-
-    final internal = Failure.fromCode('INTERNAL');
-    expect(internal, isA<ServerFailure>());
-    expect((internal as ServerFailure).statusCode, 500);
-
-    final unknown = Failure.fromCode('SOMETHING_ELSE');
-    expect(unknown, isA<UnknownFailure>());
-    expect(unknown.message, contains('SOMETHING_ELSE'));
-  });
 }
