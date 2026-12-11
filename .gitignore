@@ -9,6 +9,7 @@ key.properties
 google-services.json
 GoogleService-Info.plist
 *service-account*.json
+firebase_options.dart
 
 # Node / Cloudflare
 node_modules/
