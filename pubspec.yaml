@@ -8,6 +8,7 @@ workspace:
   - apps/remote_tech_jobs
   - packages/core_foundation
   - packages/core_ui
+  - packages/core_network
 
 dev_dependencies:
   melos: ^7.0.0
