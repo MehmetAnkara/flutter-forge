@@ -1,8 +1,5 @@
-/// Support for doing something awesome.
-///
-/// More dartdocs go here.
+/// Core foundation types for error handling and shared domain primitives.
 library;
 
-export 'src/core_foundation_base.dart';
-
-// TODO: Export any libraries intended for clients of this package.
+export 'src/failure.dart';
+export 'src/result.dart';
